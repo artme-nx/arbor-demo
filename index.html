@@ -30,6 +30,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 #klipV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none;transition:opacity .16s linear}
 #presC,#presV{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;opacity:0;object-fit:fill}
 #fitE img.on{opacity:1}
+#fitE img.prev{opacity:1;z-index:0}      /* prethodni kadar ostaje ispod dok se novi ne iscrta: nema crnog treptaja pri okretanju */
 #Lext{cursor:grab}
 #Lext:active{cursor:grabbing}
 #svgE{z-index:2}
@@ -254,6 +255,8 @@ h2{font-size:clamp(36px,3.6vw,56px);margin-top:10px}
 .abtns button.on{border-color:var(--acc);color:var(--acc)}
 .ctray{position:absolute;z-index:9;left:50%;bottom:16px;transform:translate(-50%,140%);display:flex;align-items:center;gap:12px;padding:8px 8px 8px 18px;border-radius:99px;background:rgba(14,15,18,.95);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.45);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);transition:transform .35s var(--ease);white-space:nowrap}
 .ctray.on{transform:translate(-50%,0)}
+.ctray.dig{bottom:104px}
+@media(max-width:860px){.ctray.dig{bottom:92px}}
 .ctray b{color:var(--ink);font-weight:400;letter-spacing:.06em}
 .ctray button{padding:9px 14px;border-radius:99px}
 .ctray .cgo{background:var(--acc);color:#111}
@@ -283,6 +286,7 @@ h2{font-size:clamp(36px,3.6vw,56px);margin-top:10px}
 .ccol .cpl{background:#e9e5df;display:flex;align-items:flex-end;justify-content:center;padding:14px 10px}
 .ccol .cbox{position:relative;overflow:hidden}
 .ccol .cbox img{position:absolute;max-width:none}
+.ccol .cbox .cmask{position:absolute;inset:0;width:100%;height:100%}.ccol .cbox .cmask rect{fill:#e9e5df;opacity:.88}
 .ccol .cbox.mir{transform:scaleX(-1)}
 .ccol .ckey{display:flex;justify-content:space-between;gap:8px;padding:12px 18px 4px;font-size:12px;color:var(--mute)}
 .ccol .ckey b{color:var(--ink);font-weight:400}
@@ -520,14 +524,19 @@ function buildViewbar() {
     if (b.dataset.st) spin(+b.dataset.st); else if (b.dataset.v === 'o') { if (S.view === TOP) setView(S.low); } else setView(+b.dataset.v); });
 }
 const fimg = i => fitE.querySelector('img[data-i="' + i + '"]');
-const ready = i => { const im = fimg(i); return im && im.getAttribute('src') && im.complete && im.naturalWidth > 0; };
-function showImg(i) { $$('#fitE img').forEach(im => im.classList.toggle('on', +im.dataset.i === i)); }
+const dec = im => im._dec || (im._dec = (im.decode ? im.decode() : Promise.resolve()).then(() => { im._ok = 1; }, () => { im._dec = null; }));   // slika dekodirana prije prikaza
+const ready = i => { const im = fimg(i); return im && im.getAttribute('src') && im.complete && im.naturalWidth > 0 && im._ok; };
+function showImg(i) {
+  const prev = fitE.querySelector('img.on'), nw = fimg(i); if (prev === nw) return;
+  $$('#fitE img').forEach(im => im.classList.toggle('on', im === nw));
+  if (prev) { prev.classList.add('prev'); clearTimeout(prev._pt); prev._pt = setTimeout(() => prev.classList.remove('prev'), 160); }
+}
 function setView(i, inst) {
   S.view = i; if (i < NO) S.low = i;
   fitE.classList.toggle('inst', !!inst);
   const im = fimg(i); if (!im.getAttribute('src')) im.src = vsrc(i);
-  if (ready(i)) showImg(i);                         // prikazi tek ucitanu sliku, inace ostaje prethodna (nema crnog bljeska)
-  else im.onload = () => { if (S.view === i) showImg(i); };
+  if (ready(i)) showImg(i);                         // prikazi tek ucitanu i dekodiranu sliku, inace ostaje prethodna (nema crnog bljeska)
+  else { const go = () => dec(im).then(() => { if (S.view === i && im._ok) showImg(i); }); if (im.complete && im.naturalWidth) go(); else im.onload = go; }
   $$('#svgE .vw').forEach(g => g.classList.toggle('on', +g.dataset.i === i));
   $$('#viewbar button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === 'o' ? i < NO : +b.dataset.v === i));
   const v = D.views[S.low]; const l = $('#vlab'), ls = $('#vlabs'); if (l) { l.textContent = v.label; ls.textContent = v.kr; }
@@ -753,7 +762,7 @@ async function loadStanje() {                          // dostupnost i cijene uz
 function saveCmp() { try { localStorage.setItem('arbor_cmp', JSON.stringify(CMP)); } catch (e) {} }
 function toggleCmp(n) { const i = CMP.indexOf(n); if (i >= 0) CMP.splice(i, 1); else { while (CMP.length >= CMAX()) CMP.shift(); CMP.push(n); track('Usporedba dodano', { stan: n }); } saveCmp(); renderTray(); if (S.mode === 'apt') renderPanel(); if ($('#cmp').classList.contains('on')) { if (CMP.length) renderCmp(); else closeCmp(); } }
 function renderTray() {
-  const t = $('#ctray'); t.classList.toggle('on', CMP.length > 0 && !$('#cmp').classList.contains('on'));
+  const t = $('#ctray'); t.classList.toggle('on', CMP.length > 0 && !$('#cmp').classList.contains('on')); t.classList.toggle('dig', S.mode === 'apt');
   t.innerHTML = 'Usporedba <b>' + CMP.join(' · ') + '</b>' + (CMP.length > 1 ? '<button class="cgo" data-c="go">Usporedi ›</button>' : '<span>dodaj još jedan stan</span>') + '<button data-c="x" aria-label="Očisti usporedbu">✕</button>';
 }
 $('#ctray').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; if (b.dataset.c === 'go') openCmp(); else { CMP = []; saveCmp(); renderTray(); if (S.mode === 'apt') renderPanel(); } });
@@ -784,12 +793,16 @@ function renderCmp() {                               // do 4 stana (na mobitelu 
 function cmpScale() {                                // isto mjerilo za sve tlocrte: veci stan je i na ekranu veci
   const cols = $$('#cgrid .ccol'); if (!cols.length) return;
   const W = cols[0].querySelector('.cpl').clientWidth - 20, H = Math.max(180, Math.min(innerHeight * .55, 560));
-  const B = cols.map(c => { const a = D.apts[c.dataset.n], P = D.plans[a.ref]; return { c: c, P: P, b: P.fr }; });
+  const B = cols.map(c => { const n = c.dataset.n, a = D.apts[n], P = D.plans[a.ref], t = mkTour(n, a), m = .3, q = t.bbm;
+    return { c: c, P: P, t: t, b: [Math.max(P.fr[0], q[0] - m), Math.max(P.fr[1], q[1] - m), Math.min(P.fr[2], q[2] + m), Math.min(P.fr[3], q[3] + m)] }; });
   const s = Math.min(...B.map(o => Math.min(W / (o.b[2] - o.b[0]), H / (o.b[3] - o.b[1]))));
   const hMax = Math.max(...B.map(o => (o.b[3] - o.b[1]) * s));
   B.forEach(o => { const box = o.c.querySelector('.cbox'), fr = o.P.fr, w = (o.b[2] - o.b[0]) * s, h = (o.b[3] - o.b[1]) * s;
     box.style.width = w.toFixed(1) + 'px'; box.style.height = h.toFixed(1) + 'px'; o.c.querySelector('.cpl').style.height = (hMax + 28).toFixed(0) + 'px';
-    box.innerHTML = '<img alt="Tlocrt" src="' + R + o.P[CM] + '" style="width:' + ((fr[2] - fr[0]) * s).toFixed(1) + 'px;height:' + ((fr[3] - fr[1]) * s).toFixed(1) + 'px;left:' + ((fr[0] - o.b[0]) * s).toFixed(1) + 'px;top:' + ((o.b[3] - fr[3]) * s).toFixed(1) + 'px">'; });
+    box.innerHTML = '<img alt="Tlocrt" src="' + R + o.P[CM] + '" style="width:' + ((fr[2] - fr[0]) * s).toFixed(1) + 'px;height:' + ((fr[3] - fr[1]) * s).toFixed(1) + 'px;left:' + ((fr[0] - o.b[0]) * s).toFixed(1) + 'px;top:' + ((o.b[3] - fr[3]) * s).toFixed(1) + 'px">' +
+      (() => { const x = o.b[0], y = -o.b[3], w = o.b[2] - o.b[0], h = o.b[3] - o.b[1], id = 'cm' + o.c.dataset.n, d = o.t.rooms.map(r => 'M' + r.poly.map(p => p[0] + ' ' + (-p[1])).join('L') + 'z').join('');
+        return '<svg class="cmask" viewBox="' + x + ' ' + y + ' ' + w + ' ' + h + '" preserveAspectRatio="none"><defs><mask id="' + id + '" maskUnits="userSpaceOnUse" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="#fff"/>' +
+          '<path d="' + d + '" fill="#000" stroke="#000" stroke-width=".55" stroke-linejoin="round"/></mask></defs><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" mask="url(#' + id + ')"/></svg>'; })(); });
 }
 addEventListener('resize', () => { if ($('#cmp').classList.contains('on') && CM !== 'broj') cmpScale(); });
 $('#cbar').addEventListener('click', e => { const b = e.target.closest('[data-cm]'); if (!b) return; CM = b.dataset.cm; renderCmp(); track('Usporedba prikaz', { prikaz: CM, stanovi: CMP.slice(-CMAX()).join(',') }); });
@@ -1337,9 +1350,17 @@ $('#backbtn').addEventListener('click', () => { if (S.mode === 'apt') go('floor'
 
 /* ================= start ================= */
 buildViewbar(); layout(); applyStatus(); renderPanel(); crumbs(); setView(0); setFloor(1); hint(HINT.ext); requestAnimationFrame(tick); renderTray(); loadStanje();
-(function preload() {                               // svi kadrovi kruzenja odmah, redom od trenutnog prema van
+(function preload() {                               // kadrovi kruzenja: prvo svi u maloj velicini (brzo, zgrada se odmah glatko okrece), zatim zamjena za pune
   const ord = [S.view]; for (let k = 1; k <= NO / 2; k++) { ord.push((S.view + k) % NO, (S.view - k + NO) % NO); } ord.push(TOP);
-  [...new Set(ord)].forEach(i => { const im = fimg(i); if (!im.getAttribute('src')) im.src = vsrc(i); });
+  const L = [...new Set(ord)], big = innerWidth >= 1100, small = i => R + (i < NO ? D.views[i].img.replace('orbit/', 'orbit/m/') : D.views[i].img);
+  Promise.all(L.map(i => { const im = fimg(i); if (!im.getAttribute('src')) im.src = big && i !== S.view ? small(i) : vsrc(i); return dec(im); })).then(async () => {
+    if (!big) return;
+    for (const i of L) {                             // puni kadar se ucita i dekodira sa strane, tek onda zamijeni mali (bez praznog kadra)
+      const im = fimg(i), full = vsrc(i); if (im.getAttribute('src') === full) continue;
+      const x = new Image(); x.src = full; try { await (x.decode ? x.decode() : new Promise(r => x.onload = r)); } catch (e) { continue; }
+      im.src = full; im._dec = null; im._ok = 1; dec(im);
+    }
+  });
 })();
 setTimeout(() => { load(R + D.closed).catch(() => 0); D.floors.forEach(f => load(R + f.open).catch(() => 0)); }, 700);
 </script>
