@@ -31,7 +31,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 #fitE.zm img.on{transition:opacity .75s,transform .85s cubic-bezier(.45,0,.2,1)}
 #fitE.zmi img{transition:none!important}
 #fitE.zm #svgE{opacity:0;transition:opacity .2s}
-#svgT .fg .ap,#svgT .fg text.lab{transition:opacity .75s ease}
+#svgT .fg .ap,#svgT .fg text.lab{transition:opacity .9s ease}
 #svgT.pre .fg .ap,#svgT.pre .fg text.lab{opacity:0}
 #klipV.mirx{transform:scaleX(-1)}
 #klipV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none;transition:opacity .16s linear}
@@ -82,6 +82,7 @@ body.grabbing,body.grabbing *{cursor:grabbing!important}
 .viewbar.kbar.off{display:none}
 .viewbar.kbar .cur{min-width:118px}
 #svgT.show{opacity:1;pointer-events:auto}
+#svgT.rev{transition:opacity 1s ease}
 #svgT g.fg{display:none}
 #svgT g.fg.on{display:inline}
 .ap{cursor:pointer}
@@ -494,6 +495,7 @@ async function vPrep(v, src, ms) {                   // video ucitan i na prvom 
   if (v.readyState < 3) await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('spoj')), ms); v.oncanplay = () => { clearTimeout(t); ok(); }; v.onerror = () => { clearTimeout(t); no(new Error('spoj')); }; });
   v.pause(); if (v.currentTime !== 0) { v.currentTime = 0; await new Promise(r => { v.onseeked = r; setTimeout(r, 400); }); }
 }
+const AN = 1.6, SPR = 1.3;                          // 10.12.: brzina animacije kata i spoja (ubrzano na zahtjev)
 const playV = (v, rate) => new Promise(res => { let d = false; const end = () => { if (!d) { d = true; res(); } }; v.playbackRate = rate || 1; v.onended = end; setTimeout(end, ((v.duration || 2) / (rate || 1) + 1) * 1000); const p = v.play(); if (p && p.catch) p.catch(end); });
 function zmClear() { fitE.classList.add('zmi'); $$('#fitE img').forEach(im => { im.style.transform = ''; }); void fitE.offsetWidth; fitE.classList.remove('zm', 'zmi'); }
 async function spinTo(t) {                           // okretanje zgrade do kadra t najkracim putem, s ubrzanjem i usporavanjem
@@ -501,12 +503,9 @@ async function spinTo(t) {                           // okretanje zgrade do kadr
   let d = ((t - S.view) % NO + NO) % NO; if (d > NO / 2) d -= NO; const n = Math.abs(d), sg = Math.sign(d);
   for (let k = 1; k <= n; k++) { setView((S.view + sg + NO) % NO, true); await wait(Math.round(20 + 30 * (1 - Math.sin(Math.PI * k / n)))); }
 }
-function apReveal() {                                // stanovi se pojavljuju jedan za drugim, slijeva nadesno
-  const g = $('#svgT .fg[data-i="' + S.floor + '"]'); svgT.classList.add('pre'); svgT.classList.add('show'); if (!g) { svgT.classList.remove('pre'); return; }
-  const ns = [...new Set([...g.querySelectorAll('.ap')].map(a => a.dataset.n))].filter(n => D.tapts[n]).sort((a, b) => cen(D.tapts[a].hi)[0] - cen(D.tapts[b].hi)[0]);
-  ns.forEach((n, k) => g.querySelectorAll('[data-n="' + n + '"]').forEach(e => { if (e.classList.contains('ap') || e.classList.contains('lab')) e.style.transitionDelay = (k * 110) + 'ms'; }));
-  void svgT.offsetWidth; requestAnimationFrame(() => svgT.classList.remove('pre'));
-  setTimeout(() => g.querySelectorAll('.ap,text.lab').forEach(e => { e.style.transitionDelay = ''; }), ns.length * 110 + 900);
+function apReveal() {                                // 10.12.: boje svih stanova se zajedno upale iz 0 u 100 % (bez redoslijeda)
+  svgT.classList.add('rev', 'pre'); svgT.classList.add('show'); void svgT.offsetWidth; requestAnimationFrame(() => requestAnimationFrame(() => svgT.classList.remove('pre')));
+  clearTimeout(apReveal._t); apReveal._t = setTimeout(() => svgT.classList.remove('rev'), 1100);
 }
 async function krBack() {                            // okretanje kata natrag na pocetni kut prije zatvaranja (glatko, ne skokom)
   if (!KR || !KS.k) { KS.acc = 0; return; } let d = KS.k > KR.n / 2 ? KR.n - KS.k : -KS.k; const sg = Math.sign(d), n = Math.abs(d);
@@ -543,8 +542,8 @@ if (D.umami && D.umami.id) { const s = document.createElement('script'); s.defer
 let onlyFree = false, CMP = [];
 try { CMP = JSON.parse(localStorage.getItem('arbor_cmp') || '[]').filter(n => D.apts[n]).slice(0, 3); } catch (e) { CMP = []; }
 const TOUCH = matchMedia('(hover: none), (pointer: coarse)').matches;
-const HINT = TOUCH ? { ext: 'Povuci prstom za kruženje oko zgrade · dodirni etažu', floor: 'Dodirni stan · povuci za okretanje · dva prsta za zum', gar: 'Dodirni parkirno mjesto · dva prsta za zum', apt: 'Povuci za razgledavanje · dva prsta za zum' }
-                   : { ext: 'Povuci lijevo–desno za kruženje oko zgrade · odaberi etažu', floor: 'Prijeđi mišem preko stana i klikni · povuci lijevo–desno za okretanje · kotačić za zum', gar: 'Klikni parkirno mjesto · kotačić za zum', apt: 'Povuci za razgledavanje · kotačić za zum' };
+const HINT = TOUCH ? { ext: 'Lijevo–desno: kruženje · gore–dolje po zgradi: odabir etaže', tap: 'Dodirni odabranu etažu još jednom za otvaranje', floor: 'Dodirni stan · povuci za okretanje · dva prsta za zum', gar: 'Dodirni parkirno mjesto · dva prsta za zum', apt: 'Povuci za razgledavanje · dva prsta za zum' }
+                   : { tap: 'Dodirni odabranu etažu još jednom za otvaranje', ext: 'Povuci lijevo–desno za kruženje oko zgrade · odaberi etažu', floor: 'Prijeđi mišem preko stana i klikni · povuci lijevo–desno za okretanje · kotačić za zum', gar: 'Klikni parkirno mjesto · kotačić za zum', apt: 'Povuci za razgledavanje · kotačić za zum' };
 const S = { mode: 'ext', view: 0, low: 0, floor: 2, apt: null, room: -1, busy: false, walk: false };
 const app = $('.app'), stage = $('#stage'), Lext = $('#Lext'), Ltop = $('#Ltop'), Lapt = $('#Lapt'), fitE = $('#fitE'), fitT = $('#fitT'), panel = $('#panel'), bd = $('#bd');
 const fi = id => D.floors.findIndex(f => f.id === id);
@@ -560,7 +559,7 @@ D.views.forEach((v, i) => {
   const im = el('img'); im.alt = ''; im.dataset.i = i; im.decoding = 'async'; fitE.append(im);
   const g = sv('g', { class: 'vw' + (i === S.view ? ' on' : '') }); g.dataset.i = i;
   v.order.forEach(fid => { const fg = sv('g', { class: 'fl' }); fg.dataset.f = fid; v.fl[fid].forEach(q => fg.append(sv('polygon', { points: pts(q) })));
-    fg.addEventListener('click', () => { if (!drag.moved) openFloor(fi(fid)); }); g.append(fg); });
+    fg.addEventListener('click', () => { if (drag.moved) return; const i = fi(fid); if (drag.pt === 'touch' && S.tsel !== i) { setFloor(i); S.tsel = i; hint(HINT.tap); return; } openFloor(i); }); g.append(fg); });   // 10.12.: na mobitelu prvi dodir samo odabire etazu, drugi je otvara
   svgE.append(g);
 });
 fitE.append(svgE);
@@ -753,13 +752,15 @@ function setFloor(i) {
   $$('.flist li').forEach(l => l.classList.toggle('on', +l.dataset.i === i));
   const d = $('#fdesc'); if (d) d.textContent = f.desc;
 }
-const drag = { on: false, moved: false, x: 0, y: 0, lx: 0, acc: 0, rot: false };
+const drag = { on: false, moved: false, x: 0, y: 0, lx: 0, acc: 0, rot: false, scrub: false, pt: '' };
 const PXF = () => TOUCH ? 9 : 13;                   // piksela povlacenja po kadru (10°)
-Lext.addEventListener('pointerdown', e => { drag.on = true; drag.moved = false; drag.rot = false; drag.x = drag.lx = e.clientX; drag.y = e.clientY; drag.acc = 0; clearInterval(spinT); });
+Lext.addEventListener('pointerdown', e => { drag.on = true; drag.moved = false; drag.rot = false; drag.scrub = false; drag.pt = e.pointerType; drag.x = drag.lx = e.clientX; drag.y = e.clientY; drag.acc = 0; clearInterval(spinT); });
 addEventListener('pointermove', e => {
   if (drag.on && e.pointerType === 'mouse' && e.buttons === 0) { drag.on = false; if (drag.rot) { drag.rot = false; backdrop(vsrc(S.view)); } return; }
   if (!drag.on || S.mode !== 'ext' || S.busy) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (drag.pt === 'touch' && !drag.rot && !drag.scrub && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { drag.scrub = true; drag.moved = true; }   // 10.12.: prst gore-dolje klizi po etazama
+  if (drag.scrub) { const t = document.elementFromPoint(e.clientX, e.clientY), fg = t && t.closest && t.closest('#svgE .vw.on .fl'); if (fg) { const i = fi(fg.dataset.f); if (i !== S.floor) setFloor(i); if (S.tsel !== i) { S.tsel = i; hint(HINT.tap); } } return; }
   if (!drag.rot && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) { drag.rot = true; drag.moved = true; document.body.classList.add('grabbing'); if (S.view === TOP) setView(S.low, true); }
   if (!drag.rot) return;
   drag.acc += e.clientX - drag.lx; drag.lx = e.clientX;
@@ -768,10 +769,11 @@ addEventListener('pointermove', e => {
 addEventListener('pointerup', e => {
   if (!drag.on) return; drag.on = false; const dx = e.clientX - drag.x, dy = e.clientY - drag.y, lim = TOUCH ? 40 : 60;
   if (S.mode !== 'ext' || S.busy) return;
+  if (drag.scrub) { drag.scrub = false; return; }
   if (drag.rot) { drag.rot = false; document.body.classList.remove('grabbing'); backdrop(vsrc(S.view)); hovX = e.clientX; hovY = e.clientY; requestAnimationFrame(() => hoverAt(hovX, hovY)); return; }
   if (Math.abs(dy) > lim && Math.abs(dy) > Math.abs(dx)) { drag.moved = true; if (dy > 0) setView(TOP); else if (S.view === TOP) setView(S.low); }
 });
-addEventListener('pointercancel', () => { drag.on = false; drag.rot = false; document.body.classList.remove('grabbing'); });
+addEventListener('pointercancel', () => { drag.on = false; drag.rot = false; drag.scrub = false; document.body.classList.remove('grabbing'); });
 const par = { x: 0, y: 0, tx: 0, ty: 0, k: 0, lock: true };      // paralaksa iskljucena: zgrada miruje
 if (false) {
   stage.addEventListener('pointermove', e => { const r = stage.getBoundingClientRect(); par.tx = ((e.clientX - r.left) / r.width - .5) * 2; par.ty = ((e.clientY - r.top) / r.height - .5) * 2; });
@@ -857,7 +859,7 @@ async function openFloor(i) {
   try { await openFloor_(i); } catch (e) { console.warn('kat', e); } finally { S.busy = false; presC.style.opacity = 0; presV.style.opacity = 0; }
 }
 async function openFloor_(i) {
-  zReset(); setFloor(i); hint(''); try { krPrep(i); } catch (e) { }
+  zReset(); setFloor(i); S.tsel = -1; hint(''); try { krPrep(i); } catch (e) { }
   const f = D.floors[i];
   par.lock = true; S.presK = null;
   const noc0 = S.noc; let sp = false;
@@ -870,13 +872,13 @@ async function openFloor_(i) {
     if (ok) {
       S.retView = S.view; if (S.view !== 0) await spinTo(0);           // 10.12.: zgrada se okrene do kadra iz kojeg krece animacija
       if (sp) {                                                         // renderirani spoj: prvi kadar = kruzenje, zadnji = prva slika animacije (bez vidljivog prijelaza)
-        fitE.classList.add('sp'); spV.style.opacity = 1; await vFrame(spV); await playV(spV, 1);
-        presV.currentTime = 0; presV.playbackRate = 1.3;
-        if (noc0) { presV.classList.add('anim'); void presV.offsetWidth; presV.style.opacity = 1; await wait(900); presV.classList.remove('anim'); presV.classList.add('cov'); }   // noc -> dan na istom kadru
+        fitE.classList.add('sp'); spV.style.opacity = 1; await vFrame(spV); await playV(spV, SPR);
+        presV.currentTime = 0; presV.playbackRate = AN;
+        if (noc0) { presV.classList.add('anim'); void presV.offsetWidth; presV.style.opacity = 1; await wait(600); presV.classList.remove('anim'); presV.classList.add('cov'); }   // noc -> dan na istom kadru
         else { presV.classList.remove('anim'); presV.classList.add('cov'); presV.style.opacity = 1; await vFrame(presV); }
         spV.style.opacity = 0; fitE.classList.remove('sp'); if (S.noc) setNoc(false);
-      } else { if (S.noc) await setNoc(false); zmTo(false, false); zmTo(true, true); await wait(300); presV.currentTime = 0; presV.playbackRate = 1.3; presV.style.opacity = 1; await wait(520); }
-      await new Promise(res => { let d = false; const end = () => { if (!d) { d = true; res(); } }; presV.onended = end; setTimeout(end, ((presV.duration || 6) / 1.3 + 1) * 1000); const p = presV.play(); if (p && p.catch) p.catch(end); });
+      } else { if (S.noc) await setNoc(false); zmTo(false, false); zmTo(true, true); await wait(300); presV.currentTime = 0; presV.playbackRate = AN; presV.style.opacity = 1; await wait(520); }
+      await new Promise(res => { let d = false; const end = () => { if (!d) { d = true; res(); } }; presV.onended = end; setTimeout(end, ((presV.duration || 6) / AN + 1) * 1000); const p = presV.play(); if (p && p.catch) p.catch(end); });
       await po; await showOpen(i, true); armLift(i, false); fitT.style.transform = 'none'; tilt(i, false);
       svgT.classList.remove('show', 'pick'); hlApt(null);
       Ltop.classList.add('show'); S.mode = 'floor'; app.dataset.mode = 'floor'; renderPanel(); crumbs();
@@ -950,17 +952,17 @@ async function closeFloor_() {
     let sp = false; if (ok) { try { await vPrep(spV, spSrc(false, true), 4000); sp = true; } catch (e) { sp = false; } }
     if (ok) {
       const i = S.floor; svgT.classList.remove('show');
-      presV.classList.remove('anim'); presV.classList.add('cov'); presV.currentTime = 0; presV.playbackRate = 1.3; presV.style.opacity = 1; setView(0, true); if (!sp) zmTo(true, false); else fitE.classList.add('sp');
+      presV.classList.remove('anim'); presV.classList.add('cov'); presV.currentTime = 0; presV.playbackRate = AN; presV.style.opacity = 1; setView(0, true); if (!sp) zmTo(true, false); else fitE.classList.add('sp');
       Lext.classList.add('instant', 'show'); void Lext.offsetWidth; Lext.classList.remove('instant');
       await new Promise(r => { if (presV.requestVideoFrameCallback) presV.requestVideoFrameCallback(() => r()); setTimeout(r, 450); });   // prvi kadar je na ekranu prije pretapanja
       Ltop.classList.remove('show'); await wait(620);
       S.mode = 'ext'; app.dataset.mode = 'ext'; renderPanel(); crumbs(); setFloor(i);
-      await new Promise(res => { let d = false; const end = () => { if (!d) { d = true; res(); } }; presV.onended = end; setTimeout(end, ((presV.duration || 6) / 1.3 + 1) * 1000); const p = presV.play(); if (p && p.catch) p.catch(end); });
+      await new Promise(res => { let d = false; const end = () => { if (!d) { d = true; res(); } }; presV.onended = end; setTimeout(end, ((presV.duration || 6) / AN + 1) * 1000); const p = presV.play(); if (p && p.catch) p.catch(end); });
       if (sp) {                                                         // 10.12.: zadnja slika animacije = prvi kadar spoja unatrag, a njegov zadnji = kruzenje
         spV.style.opacity = 1; await vFrame(spV); presV.style.opacity = 0; presV.classList.remove('anim', 'cov');
-        await playV(spV, 1); spV.style.opacity = 0; fitE.classList.remove('sp');
+        await playV(spV, SPR); spV.style.opacity = 0; fitE.classList.remove('sp');
       } else { presV.classList.add('anim'); void presV.offsetWidth; presV.style.opacity = 0; zmTo(false, true); await wait(880); presV.classList.remove('anim', 'cov'); zmClear(); }
-      if (S.retView != null && S.retView !== 0 && S.retView !== TOP) await spinTo(S.retView);      // pa se zgrada vrati u kut iz kojeg je kat otvoren
+      // 10.12. (Kristian): nakon zatvaranja zgrada ostaje na neutralnom kutu (kadar 0), ne vraca se u kut iz kojeg je kat otvoren
       S.retView = null; backdrop(vsrc(S.view)); S.presK = null; hint(HINT.ext); return;
     }
   }
