@@ -267,6 +267,18 @@ h2{font-size:clamp(36px,3.6vw,56px);margin-top:10px}
 .app[data-mode=floor] #svgT.free .ap:not(.st-s) .apo{pointer-events:none}
 #svgT.pick .ap{opacity:1}
 #svgT.stat.pick .ap .apf{opacity:0}
+/* 11.12.: garaza: boje mjesta ostaju kao prije, a mjesto koje kupac bira postaje bijelo (i na tlocrtu garaze) */
+#svgT .ap.pmh.on .apf{opacity:.75}
+#svgT .ap.pmh.on .apf polygon{fill:#fff;stroke:#fff}
+#svgT .ap.pmh.on .apo{stroke:#fff;stroke-width:5}
+.pm.on{fill:#fff;fill-opacity:.75;stroke:#fff;stroke-width:14}
+.lab.pml{font-family:var(--sans);font-weight:600;stroke:rgba(0,0,0,.75);stroke-width:6px}
+/* 11.12.: odabrani stan na katu: ostatak kata zatamnjen, stan ostaje svijetao (bez zumiranja) */
+#svgT .spot{fill:rgba(8,9,12,.55);fill-rule:evenodd;pointer-events:none;opacity:0;transition:opacity .45s ease}
+#svgT .spot.on{opacity:1}
+#svgT.hp .ap:not(.on) .apf,#svgT.hp .ap:not(.on) .apt{opacity:.08}
+#svgT.hp .lab:not(.sel){opacity:.35}
+.pick360{display:block;width:100%;margin:16px 0 4px}
 .tip{position:absolute;z-index:8;min-width:220px;max-width:280px;padding:14px 16px 13px;border-radius:14px;background:rgba(14,15,18,.94);border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.45);font-size:12.5px;color:var(--ink);pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s}
 .tip.on{opacity:1;transform:none}
 .tip.touch{pointer-events:auto}
@@ -540,7 +552,7 @@ const track = (e, p) => { try { if (!window.umami) return; p = Object.assign({},
   if (u.has('bez-brojenja') || u.has('broji')) { const m = document.createElement('div'); m.className = 'tnote'; m.textContent = u.has('broji') ? 'Brojanje posjeta na ovom uređaju je ponovno uključeno.' : 'Posjeti s ovog uređaja više se ne broje u analitici.'; document.body.append(m); setTimeout(() => m.remove(), 5000); } } catch (x) {} })();
 if (D.umami && D.umami.id) { const s = document.createElement('script'); s.defer = true; s.src = D.umami.src || 'https://cloud.umami.is/script.js'; s.dataset.websiteId = D.umami.id; s.dataset.domains = 'artme-nx.github.io'; document.head.append(s); }
 let onlyFree = false, CMP = [];
-try { CMP = JSON.parse(localStorage.getItem('arbor_cmp') || '[]').filter(n => D.apts[n]).slice(0, 3); } catch (e) { CMP = []; }
+CMP = []; try { localStorage.removeItem('arbor_cmp'); } catch (e) { }   // 11.12.: nakon osvjezavanja stranice usporedba krece prazna
 const TOUCH = matchMedia('(hover: none), (pointer: coarse)').matches;
 const HINT = TOUCH ? { ext: 'Lijevo–desno: kruženje · gore–dolje po zgradi: odabir etaže', tap: 'Dodirni odabranu etažu još jednom za otvaranje', floor: 'Dodirni stan · povuci za okretanje · dva prsta za zum', gar: 'Dodirni parkirno mjesto · dva prsta za zum', apt: 'Povuci za razgledavanje · dva prsta za zum' }
                    : { tap: 'Dodirni odabranu etažu još jednom za otvaranje', ext: 'Povuci lijevo–desno za kruženje oko zgrade · odaberi etažu', floor: 'Prijeđi mišem preko stana i klikni · povuci lijevo–desno za okretanje · kotačić za zum', gar: 'Klikni parkirno mjesto · kotačić za zum', apt: 'Povuci za razgledavanje · kotačić za zum' };
@@ -595,8 +607,8 @@ D.floors.forEach((f, i) => {
     a.classList.add(STC[stOf(n)]);
     a.addEventListener('pointerenter', e => { if (S.mode === 'floor' && !S.busy && !zf.drag && !TOUCH) { hlApt(n); showTip(n, e); } });
     a.addEventListener('pointermove', e => { if (S.mode === 'floor' && !TOUCH && S.hl === n) moveTip(e); });
-    a.addEventListener('pointerleave', () => { if (!TOUCH) hideTip(); });
-    a.addEventListener('click', e => { if (zf.moved || S.mode !== 'floor') return; if (TOUCH && tipN !== n) { hlApt(n); showTip(n, e, true); return; } hideTip(); openApt(n); }); return a; };
+    a.addEventListener('pointerleave', () => { if (!TOUCH) hideTip(); if (S.pick && S.mode === 'floor') hlApt(S.pick); });
+    a.addEventListener('click', e => { if (zf.moved || S.mode !== 'floor') return; if (TOUCH && tipN !== n && S.pick !== n) { hlApt(n); showTip(n, e, true); return; } hideTip(); pickApt(n); }); return a; };   // 11.12.: klik odabire stan (bez zuma); 360 se otvara gumbom
   names.forEach(n => g.append(mk(n)));
   if (f.gar) f.pm.forEach(n => { const t = D.tapts[n], a = sv('g', { class: 'ap pmh ' + STC[stOf(n)] }), ff = sv('g', { class: 'apf' }); a.dataset.n = n;
     ff.append(sv('polygon', { points: pts(t.lo) }), sv('polygon', { points: pts(t.hi) })); a.append(ff, sv('polygon', { class: 'apo', points: pts(t.hi) }));
@@ -618,6 +630,18 @@ const krBox = el('div'); krBox.id = 'krBox'; rotT.insertBefore(krBox, svgT);
 const krIm = []; if (KR) for (let k = 0; k < KR.n; k++) { const im = el('img'); im.alt = ''; im.decoding = 'async'; krBox.append(im); krIm.push(im); }
 const krOK = i => !!(KR && D.floors[i] && KR.fls.includes(D.floors[i].id));
 const krSrc = (i, k) => R + 'krug/' + D.floors[i].id + '/' + (innerWidth < 1100 ? 'm/' : '') + 'k_' + String(k).padStart(2, '0') + '.webp';
+const krSrcHi = (i, k) => R + 'krug/' + D.floors[i].id + '/4k/k_' + String(k).padStart(2, '0') + '.webp';      // 11.12.: 4K kadar kad se kat zumira
+const HI = { k: 0, fl: -1, t: 0 };
+function krHi() {                                    // na zumiranju se trenutni kadar okreta kata zamijeni 4K kadrom (isti kut i okvir, pa se oznake ne micu)
+  clearTimeout(HI.t);
+  const want = S.mode === 'floor' && KR && krOK(S.floor) && KS.k > 0 && zf.k > 1.2;
+  if (!want) { if (HI.k && krIm[HI.k] && HI.fl === S.floor) { const im = krIm[HI.k]; if (im.dataset.hi) { delete im.dataset.hi; im.src = krSrc(S.floor, HI.k); } } HI.k = 0; return; }
+  if (HI.k === KS.k && HI.fl === S.floor) return;
+  if (HI.k && HI.k !== KS.k && krIm[HI.k] && krIm[HI.k].dataset.hi) { delete krIm[HI.k].dataset.hi; krIm[HI.k].src = krSrc(HI.fl, HI.k); }
+  const k = KS.k, i = S.floor; HI.k = k; HI.fl = i;
+  HI.t = setTimeout(() => { const pre = new Image(); pre.decoding = 'async'; pre.src = krSrcHi(i, k);
+    (pre.decode ? pre.decode() : Promise.resolve()).then(() => { if (KS.k !== k || S.floor !== i || zf.k <= 1.2) return; const im = krIm[k]; im.dataset.hi = '1'; im.src = pre.src; }, () => 0); }, 250);
+}
 function krCam(i, k) {
   const L = KR.L, T = [KR.t[0], KR.t[1], KR.z0[D.floors[i].id] + 1], ae = Math.atan2(L[1] - T[1], L[0] - T[0]), hd = Math.hypot(L[0] - T[0], L[1] - T[1]), a = ae + 2 * Math.PI * k / KR.n;
   const c = [T[0] + hd * Math.cos(a), T[1] + hd * Math.sin(a), L[2]]; let f = [T[0] - c[0], T[1] - c[1], T[2] - c[2]]; const nf = Math.hypot(f[0], f[1], f[2]); f = f.map(v => v / nf);
@@ -636,6 +660,7 @@ function krPts(i, k) {                              // k = 0: izvorne tocke prik
     ps[L + 1].setAttribute('points', pts(t.hi)); a.querySelector('.apo').setAttribute('points', pts(t.hi)); });
   g.querySelectorAll('text.lab').forEach(tx => { const t = geo(tx.dataset.n); if (!t) return; const a = cen(t.lo), b = cen(t.hi), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
     tx.setAttribute('x', x); tx.setAttribute('y', y); tx.querySelectorAll('tspan').forEach(m => m.setAttribute('x', x)); });
+  if (S.pick && i === S.floor) { try { spot(); } catch (e) { } }
 }
 function krPrep(i) {                                // kadrovi kata: prvo susjedni kutovi, pa ostali
   if (!krOK(i) || KS.fl === i) return; KS.fl = i; const ord = [0]; for (let k = 1; k <= KR.n / 2; k++) ord.push(k, KR.n - k);
@@ -913,6 +938,7 @@ async function openFloor_(i) {
 /* promjena kata: mice se samo etaza koja se dodaje ili uklanja (zasebni render s prozirnom pozadinom).
    Prema gore: nove etaze se spuste na svoje mjesto. Prema dolje: gornje etaze se podignu i nestanu. */
 async function switchFloor(i) {
+  if (S.pick) { S.pick = null; S.apt = null; $$('#svgT .spot').forEach(p => p.remove()); svgT.classList.remove('hp'); }
   if (S.busy || i === S.floor || S.mode !== 'floor') return; hideTip(); krReset(); S.busy = true; hint(''); zReset(true);
   const from = S.floor, up = i > from, lo = Math.min(i, from), hi = Math.max(i, from); S.floor = i; krBar(); renderPanel(); crumbs();
   svgT.classList.remove('show'); hlApt(null);
@@ -935,6 +961,7 @@ async function switchFloor(i) {
   apReveal(); hint(D.floors[S.floor].gar ? HINT.gar : HINT.floor); krBar(); krPrep(S.floor); S.busy = false;
 }
 async function closeFloor() {
+  if (S.pick && S.mode === 'floor') { S.pick = null; S.apt = null; $$('#svgT .spot').forEach(p => p.remove()); svgT.classList.remove('hp'); }
   if (S.busy || S.mode !== 'floor') return; hideTip(); S.busy = true;
   try { await closeFloor_(); } catch (e) { console.warn('zgrada', e); S.mode = 'ext'; app.dataset.mode = 'ext'; swapLayer(Lext, Ltop); renderPanel(); crumbs(); }
   finally { S.busy = false; presC.style.opacity = 0; presV.style.opacity = 0; if (S.mode === 'ext') relFloor(); }
@@ -1143,6 +1170,24 @@ $('#cgrid').addEventListener('click', async e => { let b;
   if ((b = e.target.closest('[data-co]'))) { const n = b.dataset.co, fi = D.floors.findIndex(x => x.apts.includes(n)); closeCmp();
     if (S.mode === 'ext') await openFloor(fi); else if (S.mode === 'floor' && S.floor !== fi) await switchFloor(fi); else if (S.mode === 'apt' && S.floor !== fi) { await closeApt(); await switchFloor(fi); }
     openApt(n); } });
+function spot() {                                   // zatamnjenje kata oko odabranog stana (rupa = obris stana i njegove terase)
+  $$('#svgT .spot').forEach(p => p.remove()); const n = S.pick; svgT.classList.toggle('hp', !!(n && S.mode === 'floor')); $$('#svgT .lab').forEach(t => t.classList.toggle('sel', t.dataset.n === n)); if (!n || S.mode !== 'floor') return;
+  const g = $('#svgT .fg[data-i="' + S.floor + '"]'), a = g && g.querySelector('.ap[data-n="' + n + '"]'); if (!a) return;
+  const rings = [...a.querySelectorAll('.apf polygon'), ...a.querySelectorAll('.apo')].map(p => (p.getAttribute('points') || '').trim()).filter(Boolean);
+  const box = 'M-20000,-20000H' + (D.W + 20000) + 'V' + (D.H + 20000) + 'H-20000Z';
+  const p = sv('path', { class: 'spot', d: box });
+  // rupa: unija svih ploha stana (crta se kao maska jer evenodd ne zna uniju)
+  const id = 'spm' + Date.now(), m = sv('mask', { id: id }); m.append(sv('rect', { x: -20000, y: -20000, width: D.W + 40000, height: D.H + 40000, fill: '#fff' }));
+  rings.forEach(r => m.append(sv('polygon', { points: r, fill: '#000', stroke: '#000', 'stroke-width': 3 })));
+  const df = sv('defs', { class: 'spot' }); df.append(m); p.setAttribute('mask', 'url(#' + id + ')'); g.prepend(p); g.prepend(df);
+  requestAnimationFrame(() => p.classList.add('on'));
+}
+function pickApt(n) {
+  if (S.mode !== 'floor' || S.busy || !n) return; if (S.pick === n) return openApt(n);
+  S.pick = n; S.apt = n; mir = D.apts[n].zrc; tour = mkTour(n, D.apts[n]); hlApt(n); spot(); renderPanel(); track('Stan odabran', { stan: n });
+}
+Ltop.addEventListener('click', e => { if (S.mode === 'floor' && S.pick && !S.busy && !zf.moved && !(e.target.closest && e.target.closest('.ap'))) unpick(); });   // klik pored stana: natrag na cijeli kat
+function unpick() { if (!S.pick) return; S.pick = null; if (S.mode === 'floor') S.apt = null; $$('#svgT .spot').forEach(p => p.remove()); svgT.classList.remove('hp'); hlApt(null); renderPanel(); }
 function hlApt(n) { S.hl = n; $$('#svgT .ap').forEach(p => p.classList.toggle('on', p.dataset.n === n)); $$('.alist li').forEach(l => l.classList.toggle('on', l.dataset.n === n)); }
 
 /* ================= 3. stan ================= */
@@ -1195,11 +1240,11 @@ async function openApt(n) {
   if (S.busy || (S.mode !== 'floor' && S.mode !== 'apt')) return; hideTip(); krReset(); track('Stan otvoren', { stan: n }); visStart(n); S.busy = true; hint(''); closePlan(true); zf.k = 1; zf.x = 0; zf.y = 0; Ltop.classList.remove('zoomed');
   const a = D.apts[n], again = S.mode === 'apt';
   if (again) { Lapt.classList.remove('show'); await wait(420); pano.stop(); }
-  S.apt = n; S.room = -1; mir = a.zrc; tour = mkTour(n, a); hlApt(n); svgT.classList.add('show', 'pick');
+  S.apt = n; S.pick = n; S.room = -1; mir = a.zrc; tour = mkTour(n, a); hlApt(n); svgT.classList.add('show', 'pick'); $$('#svgT .spot').forEach(p => p.remove()); svgT.classList.remove('hp');
   S.mode = 'apt'; app.dataset.mode = 'apt'; renderPanel(); crumbs();
-  await frame(); zoomApt(n);
+  await frame();      // 11.12.: bez zumiranja na stan; 360 se pretopi preko kata
   const checks = tour.rooms.filter(r => r.pano && r.ok === undefined).map(r => load(R + r.pano).then(() => { r.ok = true; }, () => { r.ok = false; }));
-  await Promise.all([wait(again ? 900 : 1100), Promise.all(checks)]);
+  await Promise.all([wait(again ? 500 : 300), Promise.all(checks)]);
   const first = tour.rooms.findIndex(r => r.ok);
   Lapt.className = 'layer' + (first >= 0 ? ' tour' : '') + (mir ? ' mir' : '') + (pano.ok ? '' : ' nogl') + (tour.pts && pano.ok ? ' pts' : ''); $('#notour').hidden = first >= 0; $('#roomtag').style.display = first >= 0 ? '' : 'none';
   buildMini(); renderPanel(); $('#hots').innerHTML = '';
@@ -1209,8 +1254,9 @@ async function openApt(n) {
 async function closeApt() {
   if (S.busy || S.mode !== 'apt') return; S.busy = true; hint(''); visEnd();
   closePlan(true); Lapt.classList.remove('show'); fitT.style.transform = 'none'; svgT.classList.remove('pick');
-  S.mode = 'floor'; app.dataset.mode = 'floor'; const was = S.apt; S.apt = null; S.g360 = false; app.classList.remove('g360'); renderPanel(); crumbs(); hlApt(was);
-  await wait(1050); pano.stop(); hint(D.floors[S.floor].gar ? HINT.gar : HINT.floor); S.busy = false;
+  S.mode = 'floor'; app.dataset.mode = 'floor'; const was = S.apt; S.g360 = false; app.classList.remove('g360');
+  if (was) { S.pick = was; S.apt = was; } else { S.pick = null; S.apt = null; } renderPanel(); crumbs(); hlApt(was); if (was) spot();
+  await wait(500); pano.stop(); hint(D.floors[S.floor].gar ? HINT.gar : HINT.floor); S.busy = false;
 }
 let G3T = null;
 function g3Tour() {                                  // setnja garazom: tri tocke, svaka u svojoj zoni (zone su samo za kartu u kutu)
@@ -1298,7 +1344,7 @@ function buildPlan() {
   $('#ptit').textContent = 'Stan ' + S.apt + ' · tlocrt'; $('#psub').textContent = fmt(a.area) + ' m² · ' + D.floors[S.floor].name + (a.zrc ? ' · zrcalni tip' : '');
 }
 function openPlan(m) {
-  if (S.mode !== 'apt' || !S.apt) return; track('Tlocrt otvoren', { stan: S.apt, prikaz: m || 'nacrt' });
+  if (!((S.mode === 'apt' || (S.mode === 'floor' && S.pick)) && S.apt)) return; track('Tlocrt otvoren', { stan: S.apt, prikaz: m || 'nacrt' });
   if (!planOn) { buildPlan(); PZ.k = 1; PZ.x = 0; PZ.y = 0; planOn = true; plan.classList.add('on'); app.classList.add('planon'); planFit(); }
   planMode(m || 'nacrt');
 }
@@ -1615,7 +1661,7 @@ function crumbs() {
   c.innerHTML = h;
   const bl = $('#backlab'); if (bl) bl.textContent = S.mode === 'apt' ? D.floors[S.floor].name : 'Zgrada';
 }
-async function go(to) { if (S.busy) return; if (to === 'floor' && S.mode === 'apt') return closeApt(); if (to === 'ext') { if (S.mode === 'apt') await closeApt(); if (S.mode === 'floor') await closeFloor(); } }
+async function go(to) { if (S.busy) return; if (to === 'floor' && S.mode === 'floor' && S.pick) return unpick(); if (to === 'floor' && S.mode === 'apt') return closeApt(); if (to === 'ext') { if (S.mode === 'apt') await closeApt(); if (S.mode === 'floor') await closeFloor(); } }
 $('#crumbs').addEventListener('click', e => { const b = e.target.closest('button[data-go]'); if (b) go(b.dataset.go); });
 function renderPanel() {
   const f = D.floors[S.floor]; let h = '<div class="in">';
@@ -1627,6 +1673,12 @@ function renderPanel() {
   } else if (S.mode === 'floor' && f.gar) {
     h += '<button class="back" data-go="ext">← Zgrada</button><div class="eyebrow">Etaža −1</div><h2>' + f.name + '</h2><div class="ftabs">' + D.floors.map((x, i) => '<button data-f="' + i + '"' + (i === S.floor ? ' class="on"' : '') + '>' + x.name + '</button>').join('') + '</div>';
     h += '<div id="ginfo2">' + garHtml() + '</div><button class="btn" data-gar="1" style="margin-top:14px">Tlocrt garaže</button>' + (D.g360 ? '<button class="btn" data-g360="1" style="margin-top:10px">Šetnja garažom 360°</button>' : '') + '<p class="note">' + f.desc + ' Cijene i dostupnost mjesta u demu su izmišljeni (primjer).</p>';
+  } else if (S.mode === 'floor' && S.pick) {          // 11.12.: odabrani stan na katu (kat ostaje, bez zumiranja)
+    const n = S.pick, a = D.apts[n], k = f.apts.indexOf(n), pv = f.apts[(k + f.apts.length - 1) % f.apts.length], nx = f.apts[(k + 1) % f.apts.length];
+    h += '<button class="back" data-unpick="1">← ' + f.name + '</button><div class="eyebrow">' + f.name + ' · tip ' + a.tip.slice(1) + '</div><h2>Stan ' + n + '</h2>';
+    h += '<div class="facts"><div><small>Površina</small><b>' + fmt(a.area) + ' m²</b></div><div><small>Sobe</small><b>' + a.sobe + '</b></div><div><small>Etaža</small><b>' + f.name + '</b></div><div><small>Cijena</small><b>' + priceTxt(n) + '</b></div><div><small>Status</small><b><span class="stp ' + STC[stOf(n)] + '" style="font-size:11px">' + STL[stOf(n)] + '</span></b></div><div><small>Orijentacija</small><b style="font-size:17px">' + ((ST[n] || {}).ori || '–') + '</b></div></div>';
+    h += '<button class="btn pick360" data-open="' + n + '">Razgledaj stan 360°</button>' + kbox(n) + '<div class="abtns"><button data-cmp="' + n + '"' + (CMP.includes(n) ? ' class="on"' : '') + '>' + (CMP.includes(n) ? '✓ U usporedbi' : '+ Usporedi') + '</button><a href="' + R + 'pdf/ARBOR_' + n + '.pdf" target="_blank" rel="noopener" data-pdf="' + n + '">PDF</a><button data-gal="' + n + '">Slike</button><button data-gar="1">Parking</button></div><div class="eyebrow">Tlocrt</div><div class="pbtns"><button data-plan="nacrt">Nacrt</button><button data-plan="namj">S namještajem</button><button data-plan="render">Render odozgo</button></div>';
+    h += '<div class="nav2"><button data-pickn="' + pv + '">‹ ' + pv + '</button><button data-pickn="' + nx + '">' + nx + ' ›</button></div>';
   } else if (S.mode === 'floor') {
     const cnt = { slobodno: 0, rezervirano: 0, prodano: 0 }; f.apts.forEach(n => cnt[stOf(n)]++);
     h += '<button class="back" data-go="ext">← Zgrada</button><div class="eyebrow">Etaža</div><h2>' + f.name + '</h2><div class="ftabs">' + D.floors.map((x, i) => '<button data-f="' + i + '"' + (i === S.floor ? ' class="on"' : '') + '>' + x.name + '</button>').join('') + '</div>';
@@ -1653,6 +1705,9 @@ function renderPanel() {
 }
 panel.addEventListener('click', e => {
   if (S.busy || S.walk) return; const t = e.target, q = s => t.closest(s); let x;
+  if ((x = q('[data-unpick]'))) return unpick();
+  if ((x = q('[data-open]'))) return openApt(x.dataset.open);
+  if ((x = q('[data-pickn]'))) { S.pick = null; return pickApt(x.dataset.pickn); }
   if ((x = q('[data-go]'))) return go(x.dataset.go);
   if ((x = q('[data-act=open]'))) return openFloor(S.floor);
   if ((x = q('[data-gar]'))) return openGar();
@@ -1661,7 +1716,7 @@ panel.addEventListener('click', e => {
   if ((x = q('#ginfo2 [data-pm]'))) return garPickFloor(+x.dataset.pm);
   if ((x = q('.flist li'))) return openFloor(+x.dataset.i);
   if ((x = q('.ftabs button'))) return switchFloor(+x.dataset.f);
-  if ((x = q('.alist li'))) return openApt(x.dataset.n);
+  if ((x = q('.alist li'))) return pickApt(x.dataset.n);
   if ((x = q('[data-upit]'))) return openUpit(x.dataset.upit);
   if ((x = q('[data-kon]'))) return kontakt(x.dataset.kon, x.dataset.n);
   if ((x = q('[data-cmp]'))) return toggleCmp(x.dataset.cmp);
@@ -1689,14 +1744,14 @@ addEventListener('keydown', e => {
 
 /* ================= zum: samo slika, nikad cijela stranica ================= */
 const zf = { k: 1, x: 0, y: 0, drag: false, moved: false, pts: new Map(), pd: 0, lx: 0, ly: 0 };
-function zApply(quick) { fitT.classList.toggle('zq', !!quick); fitT.style.transform = zf.k <= 1.001 ? 'none' : 'translate(' + zf.x.toFixed(1) + 'px,' + zf.y.toFixed(1) + 'px) scale(' + zf.k.toFixed(4) + ')'; Ltop.classList.toggle('zoomed', zf.k > 1.001); }
+function zApply(quick) { fitT.classList.toggle('zq', !!quick); fitT.style.transform = zf.k <= 1.001 ? 'none' : 'translate(' + zf.x.toFixed(1) + 'px,' + zf.y.toFixed(1) + 'px) scale(' + zf.k.toFixed(4) + ')'; Ltop.classList.toggle('zoomed', zf.k > 1.001); try { krHi(); } catch (e) { } }
 function zClamp() { const k = zf.k; zf.x = Math.max(F.sw * .5 - F.x - k * F.w, Math.min(F.sw * .5 - F.x, zf.x)); zf.y = Math.max(F.sh * .5 - F.y - k * F.h, Math.min(F.sh * .5 - F.y, zf.y)); }
 function zAt(sx, sy, f) {
   const k = Math.max(1, Math.min(3.5, zf.k * f)); if (k === zf.k) return;
   const lx = (sx - F.x - zf.x) / zf.k, ly = (sy - F.y - zf.y) / zf.k; zf.k = k; zf.x = sx - F.x - k * lx; zf.y = sy - F.y - k * ly;
   if (k <= 1.001) { zf.k = 1; zf.x = 0; zf.y = 0; } else zClamp(); zApply(true);
 }
-function zReset(anim) { if (zf.k === 1 && !zf.x && !zf.y) return; zf.k = 1; zf.x = 0; zf.y = 0; fitT.classList.toggle('zq', !anim); fitT.style.transform = 'none'; Ltop.classList.remove('zoomed'); }
+function zReset(anim) { if (zf.k === 1 && !zf.x && !zf.y) return; zf.k = 1; zf.x = 0; zf.y = 0; fitT.classList.toggle('zq', !anim); fitT.style.transform = 'none'; Ltop.classList.remove('zoomed'); try { krHi(); } catch (e) { } }
 const sxy = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 stage.addEventListener('wheel', e => {
   if (S.mode === 'floor' && !S.busy) { e.preventDefault();
